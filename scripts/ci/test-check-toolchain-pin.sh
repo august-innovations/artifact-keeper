@@ -58,6 +58,18 @@ echo "check-toolchain-pin.sh:"
 expect ok "a pinned repo with matching workflow refs passes" \
   "$(scaffold good "$PINNED" "$GOOD_WF")"
 
+SHA_WF="${GOOD_WF/@1.98.0/@6b67682f6259948ffbad00982e0dcbec59609d61}"
+expect ok "the verified action commit installs the pin without a version comment" \
+  "$(scaffold sha "$PINNED" "$SHA_WF")"
+expect bad "a matching comment cannot certify an unknown action commit" \
+  "$(scaffold unknown "$PINNED" "${SHA_WF/@6/@7} # 1.98.0")"
+expect bad "the action's compiler must match a changed repository pin" \
+  "$(scaffold drift "${PINNED/1.98.0/1.99.0}" "$SHA_WF # 1.99.0")"
+expect bad "a verified action commit cannot mask a conflicting input" \
+  "$(scaffold override "$PINNED" "$SHA_WF
+        with:
+          toolchain: 1.97.0")"
+
 # --- the exact #3551 regression: nothing pins the compiler -------------------
 expect bad "a repo with no rust-toolchain.toml fails" \
   "$(scaffold nofile "" "$GOOD_WF")"
