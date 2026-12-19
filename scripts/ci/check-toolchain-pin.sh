@@ -16,8 +16,8 @@
 #   1. A workflow re-floats. `rust-toolchain.toml` is only load-bearing for a
 #      job that lets rustup choose; a `@stable` / `@nightly` / `@master` ref, or
 #      a `toolchain:` input naming a different version, overrides or fights it.
-#      Every `dtolnay/rust-toolchain@<ref>` in .github/workflows must name the
-#      pinned version.
+#      Every `dtolnay/rust-toolchain@<ref>` must name the pinned version or
+#      a verified action commit that installs it.
 #   2. The pin turns out to be inert. A runner image whose cargo is not a rustup
 #      shim ignores `rust-toolchain.toml` entirely; the file would sit in the
 #      repo looking like protection while the compiler kept floating. Run with
@@ -82,12 +82,17 @@ if [ -d "$WORKFLOW_DIR" ]; then
     file="${hit%%:*}"
     rest="${hit#*:}"
     line="${rest%%:*}"
-    ref="$(sed 's#.*dtolnay/rust-toolchain@##; s#[[:space:]].*##; s#\r##' <<<"$hit")"
-    if [ "$ref" != "$PINNED" ]; then
+    ref="${hit#*dtolnay/rust-toolchain@}"
+    ref="${ref%%[[:space:]]*}"
+    # Verify the embedded toolchain in dtolnay/rust-toolchain's action.yml
+    # when updating the SHA. A workflow comment is not evidence of the version.
+    case "$ref" in
+      6b67682f6259948ffbad00982e0dcbec59609d61) version=1.98.0 ;;
+      *) version="$ref" ;;
+    esac
+    if [ "$version" != "$PINNED" ]; then
       fail "$(basename "$file"):$line uses dtolnay/rust-toolchain@$ref.
-      Expected @$PINNED to match rust-toolchain.toml. A channel ref
-      ('stable'/'beta'/'nightly'/'master') resolves at run time, which is
-      exactly how #3551 reached main."
+      Expected a verified action commit installing Rust $PINNED to match rust-toolchain.toml."
     fi
   done < <(grep -rnE "^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*dtolnay/rust-toolchain@" \
     "$WORKFLOW_DIR" || true)
@@ -146,8 +151,7 @@ $(sed 's/^/        /' "$rustc_err"; rm -f "$rustc_err")"
       fail "rust-toolchain.toml pins $PINNED but this job is compiling with
       rustc $active, so the pin is NOT in force here. Most likely this
       runner's cargo/rustc are not rustup shims and ignore the toolchain
-      file; that job needs an explicit
-      'uses: dtolnay/rust-toolchain@$PINNED' step (#3551)."
+      file; that job needs a pinned dtolnay/rust-toolchain step installing $PINNED (#3551)."
     fi
   fi
 fi
