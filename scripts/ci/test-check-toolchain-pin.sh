@@ -50,13 +50,26 @@ channel = "1.98.0"'
 GOOD_WF='jobs:
   b:
     steps:
-      - uses: dtolnay/rust-toolchain@1.98.0'
+      - uses: dtolnay/rust-toolchain@6b67682f6259948ffbad00982e0dcbec59609d61'
 
 echo "check-toolchain-pin.sh:"
 
 # --- the healthy shape passes ------------------------------------------------
-expect ok "a pinned repo with matching workflow refs passes" \
+expect ok "the verified action commit installs the pin without a version comment" \
   "$(scaffold good "$PINNED" "$GOOD_WF")"
+
+expect bad "a matching version tag is not an immutable commit" \
+  "$(scaffold tag "$PINNED" "uses: dtolnay/rust-toolchain@1.98.0")"
+expect bad "a quoted matching version tag is still mutable" \
+  "$(scaffold quoted "$PINNED" "uses: 'dtolnay/rust-toolchain@1.98.0'")"
+expect bad "a matching comment cannot certify an unknown action commit" \
+  "$(scaffold unknown "$PINNED" "${GOOD_WF/@6/@7} # 1.98.0")"
+expect bad "the action's compiler must match a changed repository pin" \
+  "$(scaffold drift "${PINNED/1.98.0/1.99.0}" "$GOOD_WF # 1.99.0")"
+expect bad "a verified action commit cannot mask a conflicting input" \
+  "$(scaffold override "$PINNED" "$GOOD_WF
+        with:
+          toolchain: 1.97.0")"
 
 # --- the exact #3551 regression: nothing pins the compiler -------------------
 expect bad "a repo with no rust-toolchain.toml fails" \
@@ -103,11 +116,8 @@ expect ok "a 'toolchain:' input equal to the pin is accepted" \
 # quote `dtolnay/rust-toolchain@stable`. A gate that cannot tell a comment from
 # a `uses:` fails the very change that introduces it.
 expect ok "a COMMENT mentioning dtolnay/rust-toolchain@stable does not fail" \
-  "$(scaffold wf-comment "$PINNED" "jobs:
-  b:
-    steps:
-      # We used to say dtolnay/rust-toolchain@stable here, which floated.
-      - uses: dtolnay/rust-toolchain@1.98.0")"
+  "$(scaffold wf-comment "$PINNED" "$GOOD_WF
+      # We used to say dtolnay/rust-toolchain@stable here, which floated.")"
 
 # --- a repo with no Rust workflows at all is not a failure -------------------
 expect ok "a pinned repo with no dtolnay steps passes" \

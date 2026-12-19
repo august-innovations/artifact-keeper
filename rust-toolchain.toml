@@ -18,9 +18,10 @@
 # one-line diff that runs the full suite before it can reach `main`.
 #
 # HOW TO UPGRADE
-# Bump `channel` here and the matching `dtolnay/rust-toolchain@<version>` refs
-# in .github/workflows/*.yml in the SAME pull request — `scripts/ci/check-
-# toolchain-pin.sh` fails the build if they disagree, so they cannot drift.
+# Bump `channel` here and the dtolnay/rust-toolchain commit SHAs in
+# .github/workflows/*.yml in the SAME pull request. Verify the new commit's
+# action.yml toolchain and update the mapping in scripts/ci/check-toolchain-pin.sh
+# and its test fixture.
 # Do it deliberately and on a schedule (a bump PR each Rust release, ~6 weeks)
 # rather than never: a pin that is not maintained is how a codebase ends up
 # years behind and unable to take a security fix. The bump PR is where new
