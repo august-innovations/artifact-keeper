@@ -16,8 +16,8 @@
 #   1. A workflow re-floats. `rust-toolchain.toml` is only load-bearing for a
 #      job that lets rustup choose; a `@stable` / `@nightly` / `@master` ref, or
 #      a `toolchain:` input naming a different version, overrides or fights it.
-#      Every `dtolnay/rust-toolchain@<ref>` must name the pinned version or
-#      a verified action commit that installs it.
+#      Every `dtolnay/rust-toolchain@<ref>` must name a verified action
+#      commit that installs the pinned version, not a movable tag.
 #   2. The pin turns out to be inert. A runner image whose cargo is not a rustup
 #      shim ignores `rust-toolchain.toml` entirely; the file would sit in the
 #      repo looking like protection while the compiler kept floating. Run with
@@ -83,18 +83,14 @@ if [ -d "$WORKFLOW_DIR" ]; then
     rest="${hit#*:}"
     line="${rest%%:*}"
     ref="${hit#*dtolnay/rust-toolchain@}"
-    ref="${ref%%[[:space:]]*}"
+    ref="${ref%%[[:space:]\'\"]*}"
     # Verify the embedded toolchain in dtolnay/rust-toolchain's action.yml
     # when updating the SHA. A workflow comment is not evidence of the version.
-    case "$ref" in
-      6b67682f6259948ffbad00982e0dcbec59609d61) version=1.98.0 ;;
-      *) version="$ref" ;;
-    esac
-    if [ "$version" != "$PINNED" ]; then
+    if [ "$ref" != "6b67682f6259948ffbad00982e0dcbec59609d61" ] || [ "$PINNED" != "1.98.0" ]; then
       fail "$(basename "$file"):$line uses dtolnay/rust-toolchain@$ref.
       Expected a verified action commit installing Rust $PINNED to match rust-toolchain.toml."
     fi
-  done < <(grep -rnE "^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*dtolnay/rust-toolchain@" \
+  done < <(grep -rnE "^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*['\"]?dtolnay/rust-toolchain@" \
     "$WORKFLOW_DIR" || true)
 
   while IFS= read -r hit; do
