@@ -203,7 +203,9 @@ services:
     profiles: ["pypi", "smoke", "all"]
 
   npm-test:
-    image: ghcr.io/artifact-keeper/ci-mirror/node:26-slim
+    # Pinned to Node 26.15.1. The GHCR ci-mirror currently publishes only the
+    # floating `node:26-slim` tag, so this pulls the official patch image.
+    image: node:26.15.1-slim
     container_name: e2e-test-npm
     depends_on:
       setup:
@@ -475,7 +477,8 @@ services:
   # ==========================================================================
 
   proxy-virtual-test:
-    image: ghcr.io/artifact-keeper/ci-mirror/node:26-slim
+    # Same Node 26.15.1 pin as npm-test; see the comment on that service.
+    image: node:26.15.1-slim
     container_name: e2e-test-proxy-virtual
     depends_on:
       setup:
