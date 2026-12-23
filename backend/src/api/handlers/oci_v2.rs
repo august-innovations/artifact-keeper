@@ -511,11 +511,15 @@ async fn authenticate_oci_with_scopes(
                 // dropped scan pin fails closed (the scanner bypass in the read
                 // gate simply does not engage), so this is inert.
                 let allowed_repo_ids = claims.allowed_repo_ids.clone();
-                if let Ok(user) = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
+                let user = match sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
                     .bind(claims.sub)
                     .fetch_one(db)
                     .await
                 {
+                    Err(sqlx::Error::PoolTimedOut) => return Err(OciAuthError::Overloaded),
+                    found => found,
+                };
+                if let Ok(user) = user {
                     return auth_service
                         .generate_tokens_with_repo_scope(&user, allowed_repo_ids)
                         .map_err(|_| OciAuthError::Invalid)
@@ -5028,6 +5032,7 @@ async fn handle_refresh_grant(state: &SharedState, form: &TokenForm) -> Response
         .await
     {
         Ok(pair) => pair,
+        Err(e) if oci_auth_overloaded(&e) => return oci_auth_overloaded_response(),
         Err(_) => {
             return oci_error(
                 StatusCode::UNAUTHORIZED,
@@ -5184,6 +5189,7 @@ async fn token(
                 .await
                 {
                     Ok(Some(u)) => u,
+                    Err(sqlx::Error::PoolTimedOut) => return oci_auth_overloaded_response(),
                     _ => {
                         return oci_error(
                             StatusCode::UNAUTHORIZED,
@@ -5398,6 +5404,9 @@ async fn token(
                                 .await
                             {
                                 Ok(u) => u,
+                                Err(sqlx::Error::PoolTimedOut) => {
+                                    return oci_auth_overloaded_response()
+                                }
                                 Err(_) => {
                                     return oci_error(
                                         StatusCode::UNAUTHORIZED,
@@ -40595,7 +40604,58 @@ mod oci_auth_overload_sheds_503 {
                 "{label}: {body}"
             );
         }
+
+        let (status, body) = refresh_grant(&state, &registry_refresh_token(&state)).await;
+        assert_eq!(
+            status,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "refresh grant: {body}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn registry_refresh_token(state: &SharedState) -> String {
+        use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation};
+        let refresh = AuthService::new(state.db.clone(), Arc::new(state.config.clone()))
+            .generate_tokens(&user())
+            .expect("sign token pair")
+            .refresh_token;
+        let secret = state.config.jwt_secret.as_bytes();
+        let mut claims = jsonwebtoken::decode::<crate::services::auth_service::Claims>(
+            &refresh,
+            &DecodingKey::from_secret(secret),
+            &Validation::default(),
+        )
+        .expect("decode refresh token")
+        .claims;
+        claims.token_type = crate::services::auth_service::REGISTRY_REFRESH_TOKEN_TYPE.to_string();
+        jsonwebtoken::encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(secret),
+        )
+        .expect("sign registry refresh token")
+    }
+
+    async fn refresh_grant(state: &SharedState, refresh_token: &str) -> (StatusCode, String) {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri("/token")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!(
+                "grant_type=refresh_token&refresh_token={refresh_token}"
+            )))
+            .expect("build request");
+        let resp = router(None)
+            .with_state(state.clone())
+            .oneshot(req)
+            .await
+            .expect("oneshot");
+        let status = resp.status();
+        let body = to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .expect("response body");
+        (status, String::from_utf8_lossy(&body).into_owned())
     }
 
     #[tokio::test]
