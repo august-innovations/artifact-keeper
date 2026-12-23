@@ -103,7 +103,7 @@ Run fully automated E2E tests without any manual setup:
 | `postgres` | postgres:18-alpine | Test database (tmpfs for speed) |
 | `backend` | Custom (Rust) | API server |
 | `pypi-test` | python:3.14-slim | PyPI native client test |
-| `npm-test` | node:26-slim | NPM native client test |
+| `npm-test` | node:26.15.1-slim | NPM native client test |
 | `cargo-test` | rust:1.98-slim | Cargo native client test |
 
 ### The e2e admin credential
